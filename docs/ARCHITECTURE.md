@@ -75,9 +75,9 @@ LoRA adds trainable low-rank updates while the base weights stay frozen, as intr
 
 One turn of `click-button-sequence` ("Click button ONE, then click button TWO"):
 
-1. **Reset.** `VisionBrowserGymEnvironment` (`src/browser_control/vision_browser.py:105`) resets the MiniWoB page with [[20]](../src/browser_control/vision_browser.py#L105)
+1. **Reset.** `VisionBrowserGymEnvironment` resets the MiniWoB page with [[20]](../src/browser_control/vision_browser.py#L105)
    the task seed and captures the screenshot at the same step that produces the page state.
-2. **Prompt.** `build_vision_messages` (`src/browser_control/lfm3_vision.py:56`) builds a system message asking for [[12]](../src/browser_control/lfm3_vision.py#L56)
+2. **Prompt.** `build_vision_messages` builds a system message asking for [[12]](../src/browser_control/lfm3_vision.py#L56)
    exactly one tool call, with integer coordinates from 0 to 1000 spanning the screenshot and no prose. The user
    message is the screenshot and the goal. After the first turn the goal carries the earlier clicks as text. For the
    498×321 MiniWoB frame, the processor produces 160 image tokens in a 335-token prompt.
@@ -97,7 +97,7 @@ One turn of `click-button-sequence` ("Click button ONE, then click button TWO"):
    </tool_call>
    ```
 
-4. **Parse.** `parse_coordinate_click` (`src/browser_control/vision_browser.py:57`) accepts exactly one such call with [[20]](../src/browser_control/vision_browser.py#L57)
+4. **Parse.** `parse_coordinate_click` accepts exactly one such call with [[20]](../src/browser_control/vision_browser.py#L57)
    integer `x` and `y` in [0, 1000] and nothing else. Anything else ends the episode with reward 0. Nothing is
    repaired or retried.
 5. **Act.** `CoordinateClick.render` (`:48`) maps the grid to pixels, $x_{px} = \mathrm{round}(x(W-1)/1000)$, and
@@ -113,8 +113,7 @@ The PPO ratio is therefore 1 and the clip is inactive.
 
 ### 4.1 Click-test GRPO (TRL 0.29)
 
-`scripts/train_controlled.py`, reward `ClickTestReward` (`src/browser_control/rewards.py:63`). The TRL versioned trainer API is documented by Hugging Face. [[21]](https://huggingface.co/docs/trl/v0.29.0/grpo_trainer) The token contract is in [[22]](../scripts/train_controlled.py#L1-L303) [[23]](../src/browser_control/rewards.py#L63)
-[[24]](grpo-contract.md#L1-L51).
+Click-test uses TRL 0.29's GRPO trainer with the repository's `ClickTestReward` and one-step token contract. [[21]](https://huggingface.co/docs/trl/v0.29.0/grpo_trainer) [[22]](../scripts/train_controlled.py#L1-L303) [[23]](../src/browser_control/rewards.py#L63) [[24]](grpo-contract.md#L1-L51)
 
 | Tensor | Shape | Notes |
 | --- | --- | --- |
@@ -126,26 +125,26 @@ The PPO ratio is therefore 1 and the clip is inactive.
 
 ### 4.2 Click-color GRPO (TRL 1.16)
 
-`scripts/train_lfm3_vision_grpo.py` with `NativeVisionGRPOTrainer` (`src/browser_control/vision_trainer.py`). G = 4 [[14]](../scripts/train_lfm3_vision_grpo.py#L1-L248) [[25]](../src/browser_control/vision_trainer.py#L1-L225)
-completions per task, processed as 4 microbatches of one completion (`[1, P + L]` with the image tensors), with
-gradients accumulated before one AdamW step, following the TRL v0.16.0 GRPO guide. GRPO was introduced in DeepSeekMath. [[26]](https://arxiv.org/abs/2402.03300) The rewards are binary, so with group standard-deviation scaling a [[27]](https://huggingface.co/docs/trl/v0.16.0/grpo_trainer)
-group with one success gets advantages $(+1.5, -0.5, -0.5, -0.5)$. Callbacks assert that every microbatch is bound to
-its sampled row, and that observation positions receive exactly zero gradient.
+The click-color script uses TRL 1.16 and the local `NativeVisionGRPOTrainer`. [[27]](https://github.com/huggingface/trl/blob/v1.16.0/docs/source/grpo_trainer.md) [[14]](../scripts/train_lfm3_vision_grpo.py#L1-L248) [[25]](../src/browser_control/vision_trainer.py#L1-L225)
+It samples four completions per task and processes them as four microbatches of one completion (`[1, P + L]` with the image tensors). Gradients accumulate before one AdamW step.
+GRPO was introduced in DeepSeekMath. [[26]](https://arxiv.org/abs/2402.03300) With binary rewards and group standard-deviation scaling, a group with one success gets advantages $(+1.5, -0.5, -0.5, -0.5)$.
+Callbacks assert that every microbatch is bound to its sampled row and that observation positions receive exactly zero gradient.
 
 ### 4.3 Click-button-sequence GRPO (custom, episode level)
 
-The group-relative objective is described in DeepSeekMath [[26]](https://arxiv.org/abs/2402.03300). TRL's v0.16 rollout interface returns one completion per prompt [[27]](https://huggingface.co/docs/trl/v0.16.0/grpo_trainer); this task has several turns with a new screenshot each, so its custom loop is implemented in `scripts/train_lfm3_vision_sequence_grpo.py` [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L1-L193) and `src/browser_control/vision_sequence_grpo.py` [[29]](../src/browser_control/vision_sequence_grpo.py#L1-L82).
+The group-relative objective is described in DeepSeekMath. [[26]](https://arxiv.org/abs/2402.03300)
+Here a group contains complete episodes. The custom loop collects several turns per episode, with a new screenshot on each turn. [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L1-L193) [[29]](../src/browser_control/vision_sequence_grpo.py#L1-L82)
 
 | Step | Tensor and shape | Code |
 | --- | --- | --- |
-| Sample G = 4 episodes, each up to 4 turns | text and completion token IDs per turn | `sample_episode`, `src/browser_control/vision_sequence_grpo.py` [[29]](../src/browser_control/vision_sequence_grpo.py#L40) |
-| Rewards, advantages | `[G]`; $A_i = r_i - \bar r$, with no division by the standard deviation | `group_advantages`, `src/browser_control/vision_sequence_grpo.py#L64` [[29]](../src/browser_control/vision_sequence_grpo.py#L64) |
-| Training items | every turn of every episode with $A_i \ne 0$; $N_g$ = completion tokens in the group | `training_turns`, `src/browser_control/vision_sequence_grpo.py#L72` [[29]](../src/browser_control/vision_sequence_grpo.py#L72) |
-| Input per item | `ids`: `[1, P + L]` (re-encoded prompt with image, then the sampled completion) | `scripts/train_lfm3_vision_sequence_grpo.py` [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L144-L146) |
-| Logits | `[1, L + 1, V]` (`logits_to_keep = L + 1`) | `scripts/train_lfm3_vision_sequence_grpo.py#L150-L151` [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L150-L151) |
-| Log-probs | `[L, V]` after dropping the last position; gathered at the completion tokens to `[L]` | `scripts/train_lfm3_vision_sequence_grpo.py#L152-L153` [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L152-L153) |
-| Loss per item | $-A_i \sum_k \log p_\theta(y_k) / N_g$ | `scripts/train_lfm3_vision_sequence_grpo.py#L154` [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L154) |
-| Update | one clipped AdamW step per group with varied rewards; none for uniform groups | `checked_lora_step`, `src/browser_control/lfm3_optimization.py:14` [[30]](../src/browser_control/lfm3_optimization.py#L14) |
+| Sample G = 4 episodes, each up to 4 turns | text and completion token IDs per turn | `sample_episode` [[29]](../src/browser_control/vision_sequence_grpo.py#L40) |
+| Rewards, advantages | `[G]`; $A_i = r_i - \bar r$, with no division by the standard deviation | `group_advantages` [[29]](../src/browser_control/vision_sequence_grpo.py#L64) |
+| Training items | every turn of every episode with $A_i \ne 0$; $N_g$ = completion tokens in the group | `training_turns` [[29]](../src/browser_control/vision_sequence_grpo.py#L72) |
+| Input per item | `ids`: `[1, P + L]` (re-encoded prompt with image, then the sampled completion) | [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L144-L146) |
+| Logits | `[1, L + 1, V]` (`logits_to_keep = L + 1`) | [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L150-L151) |
+| Log-probs | `[L, V]` after dropping the last position; gathered at the completion tokens to `[L]` | [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L152-L153) |
+| Loss per item | $-A_i \sum_k \log p_\theta(y_k) / N_g$ | [[28]](../scripts/train_lfm3_vision_sequence_grpo.py#L154) |
+| Update | one clipped AdamW step per group with varied rewards; none for uniform groups | `checked_lora_step` [[30]](../src/browser_control/lfm3_optimization.py#L14) |
 
 The causal alignment is exact: with the prompt at positions $0..P-1$, the kept logits at positions $P-1..P+L-2$
 predict the completion tokens $P..P+L-1$. Sampling uses top-p 0.95, while the loss differentiates the untruncated
@@ -172,7 +171,7 @@ an update: 8 per update for the sequence SFT, 4 for the others.
 | [`src/browser_control/vision_trainer.py`](../src/browser_control/vision_trainer.py#L1-L225), [`src/browser_control/vision_rollout.py`](../src/browser_control/vision_rollout.py#L1-L87), [`src/browser_control/lfm3_trainer.py`](../src/browser_control/lfm3_trainer.py#L1-L28) | TRL 1.16 subclasses and staged rollouts |
 | [`src/browser_control/vision_sequence_grpo.py`](../src/browser_control/vision_sequence_grpo.py#L1-L82), [`src/browser_control/lfm3_optimization.py`](../src/browser_control/lfm3_optimization.py#L1-L48) | Episode-level GRPO helpers; the checked optimizer step |
 | [`src/browser_control/vision_evaluation.py`](../src/browser_control/vision_evaluation.py#L1-L313), [`src/browser_control/evaluation.py`](../src/browser_control/evaluation.py#L1-L152) | Evaluation and the reserved-seed lock |
-| [`scripts/`](../scripts) | One entry point per step: expert collection, training, evaluation, contract checks, replays, `verify_reported_numbers.py` |
+| [`scripts/`](../scripts) | One entry point per step: expert collection, training, evaluation, contract checks, and replays |
 | [`tests/`](../tests) | CPU tests: parsers, rewards, trainer contracts |
 
 ## Compared with the references
@@ -193,7 +192,7 @@ Fara1.5-4B is another computer-use reference [[46]](https://huggingface.co/micro
   vision), and hashes all frozen parameters before and after training.
 - **Held-out seeds are locked.** The evaluator refuses reserved seeds unless a protocol file names the seeds, the
   adapter hashes and the decoder; each report records that file's SHA-256.
-- **Numbers are recounted offline.** `scripts/verify_reported_numbers.py` checks every evidence file against pinned [[47]](../scripts/verify_reported_numbers.py#L1-L649)
+- **Numbers are recounted offline.** The verifier checks every evidence file against pinned [[47]](../scripts/verify_reported_numbers.py#L1-L649)
   hashes and recounts each published number from the raw episodes.
 
 ## Related documents
@@ -232,7 +231,7 @@ Fara1.5-4B is another computer-use reference [[46]](https://huggingface.co/micro
 24. [grpo-contract.md: one-step GRPO token contract](grpo-contract.md)
 25. [vision_trainer.py: NativeVisionGRPOTrainer](../src/browser_control/vision_trainer.py)
 26. [DeepSeekMath GRPO paper](https://arxiv.org/abs/2402.03300)
-27. [TRL v0.16.0 GRPO trainer docs](https://huggingface.co/docs/trl/v0.16.0/grpo_trainer)
+27. [Hugging Face TRL 1.16.0 GRPO trainer guide](https://github.com/huggingface/trl/blob/v1.16.0/docs/source/grpo_trainer.md) ([local](../../../_refs/trl/docs/source/grpo_trainer.md))
 28. [train_lfm3_vision_sequence_grpo.py: episode GRPO loop](../scripts/train_lfm3_vision_sequence_grpo.py)
 29. [vision_sequence_grpo.py: episode sampling and advantages](../src/browser_control/vision_sequence_grpo.py)
 30. [lfm3_optimization.py: guarded LoRA update](../src/browser_control/lfm3_optimization.py)
