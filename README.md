@@ -1,5 +1,7 @@
 # Browser control with small Liquid models
 
+**[Architecture](docs/ARCHITECTURE.md):** the system and its data flow, the three models, one step end to end, and the tensors in each training loop.
+
 I train small [Liquid AI](https://huggingface.co/LiquidAI) models, [LFM3-VL-2B](https://huggingface.co/LiquidAI/LFM3-VL-2B),
 [LFM3-1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B) and [LFM2-350M](https://huggingface.co/LiquidAI/LFM2-350M), to operate a
 real browser through [MiniWoB++](https://miniwob.farama.org/) tasks in [BrowserGym](https://github.com/ServiceNow/BrowserGym),
