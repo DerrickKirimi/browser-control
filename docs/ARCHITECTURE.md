@@ -52,11 +52,10 @@ positive.
 
 ## 2. The models
 
-| | LFM3-1.7B (`book-flight`) | LFM3-VL-2B (`click-color`, `click-button-sequence`) | LFM2-350M (`click-test`) |
-| --- | --- | --- | --- |
-
 The LFM3 family is described in Liquid AI's release and technical report; its pinned Hugging Face model cards accompany the pinned configs. [[5]](https://www.liquid.ai/blog/lfm3) [[6]](https://arxiv.org/abs/2612.00514v1) [[7]](https://huggingface.co/LiquidAI/LFM3-1.7B/tree/ac2586a34f1a1c03329dbdcdefabd8b6478ddaa7) [[8]](https://huggingface.co/LiquidAI/LFM3-VL-2B/tree/ba44bd51db20a2753f28c273a1571ccaa210d954)
 
+| | LFM3-1.7B (`book-flight`) | LFM3-VL-2B (`click-color`, `click-button-sequence`) | LFM2-350M (`click-test`) |
+| --- | --- | --- | --- |
 | Revision | `ac2586a3…` | `ba44bd51…` | The click-test loader does not pin a revision ([loader](../src/browser_control/transformers_policy.py#L12-L14)) [[9]](../src/browser_control/transformers_policy.py#L12-L14) |
 | Language-model layers | 24: 12 gated short-convolution, 6 full attention, 6 sliding-window attention (window 256) [[10]](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/ac2586a34f1a1c03329dbdcdefabd8b6478ddaa7/config.json) | same backbone [[11]](https://huggingface.co/LiquidAI/LFM3-VL-2B/blob/ba44bd51db20a2753f28c273a1571ccaa210d954/config.json) | Not reported because the loader does not pin a model revision |
 | Hidden size, FFN size | 2048, 7680 [[10]](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/ac2586a34f1a1c03329dbdcdefabd8b6478ddaa7/config.json) | 2048, 7680 [[11]](https://huggingface.co/LiquidAI/LFM3-VL-2B/blob/ba44bd51db20a2753f28c273a1571ccaa210d954/config.json) | — |
